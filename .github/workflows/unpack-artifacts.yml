@@ -1,0 +1,26 @@
+name: Unpack Colab artifacts
+on:
+  push:
+    branches: [main]
+    paths: [artifacts_archive.b64]
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode and commit trained artifacts
+        shell: bash
+        run: |
+          if [ ! -f artifacts_archive.b64 ]; then exit 0; fi
+          base64 --decode artifacts_archive.b64 > artifacts.zip
+          unzip -o artifacts.zip
+          rm artifacts.zip artifacts_archive.b64
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add artifacts artifacts_archive.b64
+          git commit -m "Add trained T4 model artifacts"
+          git push
