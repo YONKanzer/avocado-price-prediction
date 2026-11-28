@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Dataset is downloaded automatically from Kaggle.
+data/*.csv
+data/*.zip
+
+# Keep trained deliverables, ignore incidental local files.
+artifacts/*
+!artifacts/.gitkeep
+!artifacts/avocado_mlp_weights.pt
+!artifacts/preprocessor.joblib
+!artifacts/model_config.json
+!artifacts/metrics.json
+!artifacts/training_history.csv
+!artifacts/test_predictions.csv
+!artifacts/training_curves.png
+!artifacts/predictions_vs_actual.png
+!artifacts/residuals.png
