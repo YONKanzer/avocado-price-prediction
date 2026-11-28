@@ -25,6 +25,7 @@ from torch.utils.data import DataLoader, TensorDataset
 # The original Kaggle API endpoint now returns 404. Microsoft keeps a stable
 # byte-for-byte CSV mirror of the same public Avocado Prices dataset.
 DATASET_URL = "https://synapseaisolutionsa.z13.web.core.windows.net/data/AvocadoPrice/avocado.csv"
+TIME_ORIGIN = pd.Timestamp("2015-01-04")
 VOLUME_COLUMNS = [
     "Total Volume",
     "4046",
@@ -93,8 +94,9 @@ def download_dataset(data_dir: Path) -> Path:
     return csv_path
 
 
-def load_and_engineer(csv_path: Path) -> pd.DataFrame:
-    frame = pd.read_csv(csv_path)
+def engineer_features(frame: pd.DataFrame, *, drop_incomplete_lags: bool = True) -> pd.DataFrame:
+    """Build exactly the features used by both training and inference."""
+    frame = frame.copy()
     frame = frame.drop(columns=["Unnamed: 0", "year"], errors="ignore")
     frame["Date"] = pd.to_datetime(frame["Date"], errors="raise")
     frame = frame.sort_values(["Date", "region", "type"]).reset_index(drop=True)
@@ -102,8 +104,9 @@ def load_and_engineer(csv_path: Path) -> pd.DataFrame:
     for column in VOLUME_COLUMNS:
         frame[f"log1p_{column}"] = np.log1p(frame[column].clip(lower=0))
 
-    min_date = frame["Date"].min()
-    frame["time_days"] = (frame["Date"] - min_date).dt.days.astype(float)
+    # Keep the same origin during training and inference, even when an input
+    # file contains only a recent slice of the history.
+    frame["time_days"] = (frame["Date"] - TIME_ORIGIN).dt.days.astype(float)
     month = frame["Date"].dt.month.astype(float)
     week = frame["Date"].dt.isocalendar().week.astype(float)
     frame["month_sin"] = np.sin(2 * np.pi * month / 12.0)
@@ -125,8 +128,13 @@ def load_and_engineer(csv_path: Path) -> pd.DataFrame:
     frame["price_rolling_mean_8"] = groups.transform(
         lambda series: series.shift(1).rolling(8, min_periods=8).mean()
     )
-    frame = frame.dropna(subset=LAG_COLUMNS).reset_index(drop=True)
+    if drop_incomplete_lags:
+        frame = frame.dropna(subset=LAG_COLUMNS).reset_index(drop=True)
     return frame
+
+
+def load_and_engineer(csv_path: Path) -> pd.DataFrame:
+    return engineer_features(pd.read_csv(csv_path))
 
 
 def chronological_split(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
