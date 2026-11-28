@@ -34,8 +34,18 @@ VOLUME_COLUMNS = [
     "Large Bags",
     "XLarge Bags",
 ]
+LAG_COLUMNS = [
+    "price_lag_1",
+    "price_lag_2",
+    "price_lag_4",
+    "price_lag_8",
+    "price_rolling_mean_4",
+    "price_rolling_std_4",
+    "price_rolling_mean_8",
+]
 NUMERIC_COLUMNS = [
     *[f"log1p_{name}" for name in VOLUME_COLUMNS],
+    *LAG_COLUMNS,
     "time_days",
     "month_sin",
     "month_cos",
@@ -106,6 +116,22 @@ def load_and_engineer(csv_path: Path) -> pd.DataFrame:
     frame["month_cos"] = np.cos(2 * np.pi * month / 12.0)
     frame["week_sin"] = np.sin(2 * np.pi * week / 52.0)
     frame["week_cos"] = np.cos(2 * np.pi * week / 52.0)
+
+    # Past prices turn the table into a genuine one-step-ahead time-series task.
+    # Every feature below is shifted, so the target price never leaks into its own row.
+    groups = frame.groupby(["region", "type"], sort=False)["AveragePrice"]
+    for lag in (1, 2, 4, 8):
+        frame[f"price_lag_{lag}"] = groups.shift(lag)
+    frame["price_rolling_mean_4"] = groups.transform(
+        lambda series: series.shift(1).rolling(4, min_periods=4).mean()
+    )
+    frame["price_rolling_std_4"] = groups.transform(
+        lambda series: series.shift(1).rolling(4, min_periods=4).std()
+    )
+    frame["price_rolling_mean_8"] = groups.transform(
+        lambda series: series.shift(1).rolling(8, min_periods=8).mean()
+    )
+    frame = frame.dropna(subset=LAG_COLUMNS).reset_index(drop=True)
     return frame
 
 
@@ -312,7 +338,8 @@ def write_report(
 ) -> None:
     test = metrics["test"]
     baseline = metrics["baseline_median"]
-    improvement = 100 * (baseline["mae"] - test["mae"]) / baseline["mae"]
+    persistence = metrics["baseline_persistence"]
+    improvement = 100 * (persistence["mae"] - test["mae"]) / persistence["mae"]
     text = f"""# Отчёт: предсказание цены авокадо нейронной сетью
 
 ## Постановка задачи
@@ -321,7 +348,7 @@ def write_report(
 
 ## Данные
 
-Использован набор [Avocado Prices](https://www.kaggle.com/datasets/neuromusic/avocado-prices), содержащий {dataset_rows} наблюдений за 2015–2018 годы. Признаки включают дату, регион, тип авокадо и объёмы продаж различных категорий. Пропущенных значений в исходной таблице нет.
+Использован набор [Avocado Prices](https://www.kaggle.com/datasets/neuromusic/avocado-prices). После построения признаков временного ряда доступно {dataset_rows} наблюдений за 2015–2018 годы. Признаки включают дату, регион, тип авокадо, объёмы продаж и прошлые значения цены. Пропущенных значений в исходной таблице нет.
 
 Чтобы оценка отражала прогноз будущего, выполнено временное разбиение:
 
@@ -331,7 +358,7 @@ def write_report(
 
 ## Предобработка
 
-Индекс исходной таблицы и дублирующий год исключены. Объёмы продаж преобразованы функцией `log(1 + x)`, числовые признаки стандартизованы. Для месяца и номера недели добавлены циклические признаки sin/cos. Категории региона и типа закодированы one-hot. Все параметры преобразований обучались только на тренировочной части.
+Индекс исходной таблицы и дублирующий год исключены. Для каждого сочетания региона и типа построены лаги цены за 1, 2, 4 и 8 недель, а также скользящие средние и стандартное отклонение только по прошлым неделям. Объёмы продаж преобразованы функцией `log(1 + x)`, числовые признаки стандартизованы. Для месяца и номера недели добавлены циклические признаки sin/cos. Категории региона и типа закодированы one-hot. Все параметры преобразований обучались только на тренировочной части.
 
 ## Модель
 
@@ -342,9 +369,10 @@ def write_report(
 | Модель | MAE, USD | RMSE, USD | R² |
 |---|---:|---:|---:|
 | Медианный прогноз | {baseline['mae']:.4f} | {baseline['rmse']:.4f} | {baseline['r2']:.4f} |
+| Перенос последней цены | {persistence['mae']:.4f} | {persistence['rmse']:.4f} | {persistence['r2']:.4f} |
 | Нейронная сеть | {test['mae']:.4f} | {test['rmse']:.4f} | {test['r2']:.4f} |
 
-Нейронная сеть уменьшила MAE относительно медианного прогноза на {improvement:.1f} %. Результаты относятся к будущему временному отрезку, поэтому они строже и реалистичнее оценки при случайном перемешивании строк.
+Нейронная сеть уменьшила MAE относительно сильного временного базового прогноза «цена равна прошлой неделе» на {improvement:.1f} %. Результаты относятся к будущему временному отрезку, поэтому они строже и реалистичнее оценки при случайном перемешивании строк.
 
 ## Ограничения
 
@@ -400,6 +428,7 @@ def main() -> None:
     test_prediction = predict(model, test_x, device)
     baseline_value = float(np.median(train_y))
     baseline_prediction = np.full_like(test_y, baseline_value)
+    persistence_prediction = test_frame["price_lag_1"].to_numpy(dtype=np.float32)
 
     metrics = {
         "dataset": {
@@ -432,6 +461,7 @@ def main() -> None:
         },
         "validation": regression_metrics(validation_y, validation_prediction),
         "test": regression_metrics(test_y, test_prediction),
+        "baseline_persistence": regression_metrics(test_y, persistence_prediction),
         "baseline_median": regression_metrics(test_y, baseline_prediction),
     }
 
