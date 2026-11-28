@@ -1,0 +1,5 @@
+{
+  "architecture": "76 → 128 → 64 → 32 → 1",
+  "input_dim": 76,
+  "parameters": 20481
+}

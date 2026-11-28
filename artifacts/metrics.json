@@ -1,0 +1,50 @@
+{
+  "dataset": {
+    "source": "https://synapseaisolutionsa.z13.web.core.windows.net/data/AvocadoPrice/avocado.csv",
+    "rows": 17385,
+    "date_min": "2015-03-01",
+    "date_max": "2018-03-25",
+    "split_sizes": {
+      "train": 14577,
+      "validation": 1512,
+      "test": 1296
+    }
+  },
+  "runtime": {
+    "device": "cuda",
+    "device_name": "Tesla T4",
+    "torch_version": "2.14.1+cu130",
+    "cuda_version": "13.0"
+  },
+  "training": {
+    "seed": 42,
+    "best_epoch": 4,
+    "epochs_ran": 39,
+    "elapsed_seconds": 9.273
+  },
+  "model": {
+    "architecture": "76 → 128 → 64 → 32 → 1",
+    "input_dim": 76,
+    "parameters": 20481
+  },
+  "validation": {
+    "mae": 0.11518868803977966,
+    "rmse": 0.15408604740803666,
+    "r2": 0.831127941608429
+  },
+  "test": {
+    "mae": 0.10919802635908127,
+    "rmse": 0.1503162633678542,
+    "r2": 0.7582824230194092
+  },
+  "baseline_persistence": {
+    "mae": 0.11879628896713257,
+    "rmse": 0.17467606996732957,
+    "r2": 0.6735902428627014
+  },
+  "baseline_median": {
+    "mae": 0.24657407402992249,
+    "rmse": 0.3059938741613077,
+    "r2": -0.0016633272171020508
+  }
+}
