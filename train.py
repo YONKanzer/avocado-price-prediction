@@ -6,7 +6,6 @@ import math
 import random
 import time
 import urllib.request
-import zipfile
 from copy import deepcopy
 from pathlib import Path
 
@@ -23,7 +22,9 @@ from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 
-DATASET_URL = "https://www.kaggle.com/api/v1/datasets/download/neuromusic/avocado-prices"
+# The original Kaggle API endpoint now returns 404. Microsoft keeps a stable
+# byte-for-byte CSV mirror of the same public Avocado Prices dataset.
+DATASET_URL = "https://synapseaisolutionsa.z13.web.core.windows.net/data/AvocadoPrice/avocado.csv"
 VOLUME_COLUMNS = [
     "Total Volume",
     "4046",
@@ -83,19 +84,12 @@ def download_dataset(data_dir: Path) -> Path:
     if csv_path.exists():
         return csv_path
 
-    zip_path = data_dir / "avocado-prices.zip"
+    download_path = data_dir / "avocado.csv.download"
     print(f"Downloading dataset from {DATASET_URL}")
     request = urllib.request.Request(DATASET_URL, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=120) as response, zip_path.open("wb") as output:
+    with urllib.request.urlopen(request, timeout=120) as response, download_path.open("wb") as output:
         output.write(response.read())
-
-    with zipfile.ZipFile(zip_path) as archive:
-        member = next(name for name in archive.namelist() if name.lower().endswith("avocado.csv"))
-        archive.extract(member, data_dir)
-        extracted = data_dir / member
-        if extracted != csv_path:
-            extracted.replace(csv_path)
-    zip_path.unlink(missing_ok=True)
+    download_path.replace(csv_path)
     return csv_path
 
 
